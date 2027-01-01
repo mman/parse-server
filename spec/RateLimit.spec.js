@@ -577,6 +577,38 @@ describe('rate limit', () => {
       });
     });
 
+    it('counts IPv6 clients by /56 subnet and IPv4 clients by address', async () => {
+      await reconfigureServer({
+        trustProxy: true,
+        rateLimit: {
+          requestPath: '/login',
+          requestTimeWindow: 10000,
+          requestCount: 1,
+          errorResponseMessage: 'Too many requests',
+        },
+      });
+      const statusFor = async ip => {
+        const response = await request({
+          method: 'POST',
+          url: 'http://localhost:8378/1/login',
+          headers: { ...headers, 'X-Forwarded-For': ip },
+          body: JSON.stringify({ username: 'nobody', password: 'wrong' }),
+        }).catch(e => e);
+        return response.status;
+      };
+      expect(await statusFor('2001:db8:0:100::1')).toBe(404);
+      // same /64, and another /64 in the same /56
+      expect(await statusFor('2001:db8:0:100:ffff::2')).toBe(429);
+      expect(await statusFor('2001:db8:0:1ff::1')).toBe(429);
+      // next /56
+      expect(await statusFor('2001:db8:0:200::1')).toBe(404);
+      expect(await statusFor('203.0.113.1')).toBe(404);
+      expect(await statusFor('203.0.113.1')).toBe(429);
+      // an IPv4-mapped address is the same client
+      expect(await statusFor('::ffff:203.0.113.1')).toBe(429);
+      expect(await statusFor('203.0.113.2')).toBe(404);
+    });
+
     it('can use session zone', async () => {
       await reconfigureServer({
         rateLimit: {
