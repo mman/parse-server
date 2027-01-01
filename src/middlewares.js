@@ -7,7 +7,7 @@ import defaultLogger from './logger';
 import rest from './rest';
 import MongoStorageAdapter from './Adapters/Storage/Mongo/MongoStorageAdapter';
 import PostgresStorageAdapter from './Adapters/Storage/Postgres/PostgresStorageAdapter';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { RateLimitOptions } from './Options/Definitions';
 import { pathToRegexp } from 'path-to-regexp';
 import RedisStore from 'rate-limit-redis';
@@ -782,7 +782,9 @@ export const addRateLimit = (route, config, cloud) => {
             return request.auth.user.id;
           }
         }
-        return request.config.ip;
+        // An IPv6 client usually controls a whole subnet, so count the subnet (/56, the default of
+        // express-rate-limit) instead of the single address. IPv4 addresses are returned unchanged.
+        return ipKeyGenerator(request.config.ip);
       },
       store: redisStore.store,
     }),
